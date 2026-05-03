@@ -104,9 +104,8 @@ cl_0    sta $6000,x
         sta $6700,x
         inx
         bne cl_0
-        ; DMACTL: playfield+players+missiles+single-line
-        ; Bit7=Players Bit4=Single Bit3=Missiles Bit2=Playfield Bit0=StdWidth
-        lda #$9F
+        ; DMACTL: Playfield + Players + Missiles + Single-Line (Standard)
+        lda #$2E
         sta smc
         lda #3
         sta grc
