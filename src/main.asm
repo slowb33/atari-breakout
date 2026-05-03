@@ -1,27 +1,23 @@
 ; Atari 800XL Breakout
 ; ACME --cpu 6502
-; Build: acme --cpu 6502 -o bin/breakout.xex src/main.asm
+; Fixes: PMG addresses, colors, no DLI (bricks single color)
 
-; Hardware constants
 hp0 = $D000 : hp1 = $D001
 sp0 = $D008 : sp1 = $D009
 cp0 = $D012 : cp1 = $D013
-cf0 = $D016 : cf1 = $D017 : cf2 = $D018 : cbk = $D01A
+cf0 = $D016
 pri = $D01B : grc = $D01D : hic = $D01E
 ac0 = $D204 : ac1 = $D205 : ac2 = $D206
 af0 = $D200 : af1 = $D201 : af2 = $D202
 act = $D208
 poa = $D300
-dma = $D400 : pmb = $D407 : nmi = $D40D
+pmb = $D407 : nmi = $D40D
 
-; OS shadows
 smc = $022F : sdl = $0230
 ck0 = $02C4 : ckb = $02C8
 
-; Memory
 ssc = $4000 : sfc = $4100
 
-; ZP
 bx = $CB : by = $CC
 bd = $CD : bv = $CE
 fx = $CF : fy = $D0
@@ -30,20 +26,17 @@ sl = $D3 : sh = $D4
 lv = $D5 : ff = $D6
 sx = $D7 : tp = $D8
 
-; ===== Code =====
         * = $0700
 dlst
-        !byte $70,$70,$70
-        !byte $42,<ssc,>ssc
+        !byte $70, $70, $70
+        !byte $42, <ssc, >ssc
         !byte $02
-        !byte $C2,<sfc,>sfc
-        !byte $0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C,$0C
-        !byte $41,<$0600,>$0600   ; JVB to copied DL at $0600
-; go starts at the next byte
-go_len = * - dlst
+        !byte $42, <sfc, >sfc    ; LMS Mode $C, NO DLI
+        !byte $0C, $0C, $0C, $0C, $0C   ; 5 brick rows
+        !byte $0C, $0C, $0C, $0C, $0C   ; 5 free lines
+        !byte $0C, $0C, $0C, $0C, $0C   ; 5 free lines
+        !byte $0C, $0C, $0C, $0C, $0C   ; 5 free lines
+        !byte $41, <$0600, >$0600
 
 go
         ldx #$FF
@@ -60,7 +53,7 @@ go
         sta $0222
         lda #>vb
         sta $0223
-        lda #$C0
+        lda #$40                ; VBLANK only (no DLI)
         sta nmi
         cli
 
@@ -81,7 +74,7 @@ initsys
         sta ck0+1
         sta ck0+2
         sta ck0+3
-        lda #$34
+        lda #$C4                ; Green (Hue $C=12, Luma $4=4)
         sta ck0
         rts
 
@@ -99,12 +92,6 @@ copydl
         sta sdl+1
         lda #$22
         sta smc
-        lda #<dli
-        sta $025C
-        lda #>dli
-        sta $025D
-        lda #$C0
-        sta nmi
         rts
 
 initpmg
@@ -115,8 +102,8 @@ initpmg
 clrpmg
         sta $6000,x
         sta $6100,x
-        sta $6200,x
-        sta $6300,x
+        sta $6200,x             ; Player 0
+        sta $6300,x             ; Player 1
         sta $6400,x
         sta $6500,x
         sta $6600,x
@@ -129,9 +116,9 @@ clrpmg
         sta grc
         lda #0
         sta pri
-        lda #$0C
+        lda #$0E               ; White for paddle
         sta cp0
-        lda #$0E
+        lda #$0E               ; White for ball
         sta cp1
         rts
 
@@ -146,6 +133,9 @@ initsnd
 initgam
         lda #100
         sta px
+        sta sp                 ; speed = 2
+        lda #2
+        sta sp
         lda #80
         sta bx
         lda #120
@@ -172,15 +162,10 @@ initbrk
         ldx #0
         lda #$FF
 brk1
-        ldy #0
-brk2
         sta sfc,x
         inx
         sta sfc,x
         inx
-        iny
-        cpy #10
-        bne brk2
         cpx #100
         bne brk1
         rts
@@ -189,62 +174,26 @@ initimg
         ldx #0
 cpypdl
         lda pimg,x
-        sta $6300,x
+        sta $6200,x             ; Player 0 = paddle
         inx
         cpx #7
         bne cpypdl
         ldx #0
 cpybal
         lda bimg,x
-        sta $6400,x
+        sta $6300,x             ; Player 1 = ball
         inx
         cpx #4
         bne cpybal
         rts
 
-; DLI
-dli
-        pha
-        lda $D40B
-        cmp #48
-        bne dl2
-        lda #$34
-        sta cf0
-        jmp dle
-dl2
-        cmp #56
-        bne dl3
-        lda #$58
-        sta cf0
-        jmp dle
-dl3
-        cmp #64
-        bne dl4
-        lda #$7C
-        sta cf0
-        jmp dle
-dl4
-        cmp #72
-        bne dl5
-        lda #$9C
-        sta cf0
-        jmp dle
-dl5
-        cmp #80
-        bne dle
-        lda #$1C
-        sta cf0
-dle
-        pla
-        rti
-
-; VBLANK
+; ===== VBLANK =====
 vb
-        sta vba
-        stx vbx
-        sty vby
+        sta va
+        stx vx
+        sty vy
 
-        ; Paddle
+        ; Paddle (joystick)
         lda poa
         and #$0F
         eor #$0F
@@ -254,9 +203,9 @@ vb
         beq vn1
         inc px
         lda px
-        cmp #144
+        cmp #148
         bmi vn1
-        lda #144
+        lda #148
         sta px
 vn1
         txa
@@ -313,16 +262,16 @@ vbx1
         clc
         adc bv
         sta by
-        cmp #32
+        cmp #36
         bcs vy1
         lda #1
         sta bv
-        lda #33
+        lda #38
         sta by
         jmp vy2
 vy1
         lda by
-        cmp #190
+        cmp #188
         bcc vy2
         dec lv
         lda lv
@@ -342,7 +291,7 @@ vy2
 vby1
 
         ; Collisions
-        lda $D005
+        lda $D005               ; P1PF (ball -> playfield)
         beq vc1
         lda bv
         eor #$FF
@@ -358,13 +307,7 @@ vby1
         cmp #5
         bcs vc1
         tay
-        lda bx
-        lsr
-        lsr
-        lsr
-        lsr
-        asl
-        tax
+        ; Remove brick
         tya
         asl
         asl
@@ -377,14 +320,23 @@ vby1
         clc
         adc tp
         tay
+
+        lda bx
+        lsr
+        lsr
+        lsr
+        lsr
+        asl
+        tax
         lda #0
         sta sfc,y
         sta sfc+1,y
+
         inc sl
         bne vc1
         inc sh
 vc1
-        lda $D00D
+        lda $D00D               ; P0PL (paddle -> ball)
         and #2
         beq vc2
         lda bv
@@ -400,14 +352,14 @@ vc2
 ve
         lda #1
         sta ff
-        lda vba
-        ldx vbx
-        ldy vby
-        rts                     ; RTS zum OS-NMI-Handler zurück
+        lda va
+        ldx vx
+        ldy vy
+        rts
 
-vba !byte 0
-vbx !byte 0
-vby !byte 0
+va !byte 0
+vx !byte 0
+vy !byte 0
 
 gmo
         lda #0
@@ -453,23 +405,15 @@ sc1
         cpx #40
         bne sc1
 
-        lda #$53
-        sta ssc
-        lda #$43
-        sta ssc+1
-        lda #$4F
-        sta ssc+2
-        lda #$52
-        sta ssc+3
-        lda #$45
-        sta ssc+4
-        lda #$3A
-        sta ssc+5
+        lda #$53 : sta ssc
+        lda #$43 : sta ssc+1
+        lda #$4F : sta ssc+2
+        lda #$52 : sta ssc+3
+        lda #$45 : sta ssc+4
+        lda #$3A : sta ssc+5
 
-        lda sh
-        sta dh
-        lda sl
-        sta dl
+        lda sh : sta dh
+        lda sl : sta dl
         ldx #0
         stx df
 sd1
@@ -524,10 +468,8 @@ ss2
         cpx #5
         bne sw1
 
-        lda #$4C
-        sta ssc+20
-        lda #$3A
-        sta ssc+21
+        lda #$4C : sta ssc+20
+        lda #$3A : sta ssc+21
         lda lv
         clc
         adc #$30
@@ -546,28 +488,20 @@ dosnd
         beq dns
         lsr
         bcc dc1
-        lda #$A8
-        sta ac0
-        lda #30
-        sta af0
+        lda #$A8 : sta ac0
+        lda #30  : sta af0
 dc1
         lsr
         bcc dc2
-        lda #$C8
-        sta ac1
-        lda #50
-        sta af1
+        lda #$C8 : sta ac1
+        lda #50  : sta af1
 dc2
         lsr
         bcc dc3
-        lda #$A8
-        sta ac0
-        lda #100
-        sta af0
-        lda #$A8
-        sta ac1
-        lda #150
-        sta af1
+        lda #$A8 : sta ac0
+        lda #100 : sta af0
+        lda #$A8 : sta ac1
+        lda #150 : sta af1
 dc3
         lda #0
         sta sx
@@ -575,7 +509,7 @@ dns
         rts
 
 pimg
-        !byte $3C,$7E,$7E,$7E,$7E,$7E,$3C
+        !byte $3C, $7E, $7E, $7E, $7E, $7E, $3C
 
 bimg
-        !byte $3C,$7E,$7E,$3C
+        !byte $3C, $7E, $7E, $3C
