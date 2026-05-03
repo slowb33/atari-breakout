@@ -30,10 +30,7 @@ sl = $D3 : sh = $D4
 lv = $D5 : ff = $D6
 sx = $D7 : tp = $D8
 
-        * = $02E0
-        !word go
-
-; Display list (26 bytes)
+; ===== Code =====
         * = $0700
 dlst
         !byte $70,$70,$70
