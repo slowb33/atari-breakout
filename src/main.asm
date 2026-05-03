@@ -143,18 +143,18 @@ init_5
         rts
 
 init_6
-        ldx #0
+        ; Place paddle image at Y=175 in Player 0 RAM ($62AF)
+        ldx #6
 pi_0    lda pimg,x
-        sta $6200,x
-        inx
-        cpx #7
-        bne pi_0
-        ldx #0
+        sta $62AF,x
+        dex
+        bpl pi_0
+        ; Place ball at Y=120 in Player 1 RAM ($6378+4)
+        ldx #3
 bi_0    lda bimg,x
-        sta $6300,x
-        inx
-        cpx #4
-        bne bi_0
+        sta $6378,x
+        dex
+        bpl bi_0
         rts
 
 brk_0
@@ -197,6 +197,15 @@ jy_2    lda px
         rts
 
 ball_0
+        ; Clear old ball position
+        lda by
+        tax
+        lda #0
+        sta $6300,x
+        sta $6301,x
+        sta $6302,x
+        sta $6303,x
+
         clc
         lda fx
         adc sp
@@ -255,7 +264,19 @@ ba_6    lda #80
         sta bd
         lda #$FF
         sta bv
-ba_4    rts
+ba_4
+        ; Write ball at new position
+        lda by
+        tax
+        lda bimg+0
+        sta $6300,x
+        lda bimg+1
+        sta $6301,x
+        lda bimg+2
+        sta $6302,x
+        lda bimg+3
+        sta $6303,x
+        rts
 
 col_0
         lda $D005
