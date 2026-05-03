@@ -16,11 +16,11 @@ xex += bytes([code_end & 0xFF, code_end >> 8])
 xex += code
 
 # Segment 2: Run address at $02E0
-# Find entry point: JVB $41,$00,$07 followed by go (LDX #$FF = $A2 $FF)
-jvb_sig = bytes([0x41, 0x00, 0x07, 0xA2, 0xFF])
+# Find entry point: JVB $41,<$0600,>$0600 followed by go (LDX #$FF = $A2 $FF)
+jvb_sig = bytes([0x41, 0x00, 0x06, 0xA2, 0xFF])
 pos = code.find(jvb_sig)
 if pos >= 0:
-    run_addr = code_start + pos + 3  # Skip $41 $00 $07 = JVB opcode + address
+    run_addr = code_start + pos + 3  # Skip $41 $00 $06 = JVB opcode + address
     print(f"Auto-detected entry: ${run_addr:04X}")
 else:
     # Fallback: 33 bytes of display list data

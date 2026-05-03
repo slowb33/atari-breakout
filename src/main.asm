@@ -41,7 +41,7 @@ dlst
         !byte $0C,$0C,$0C,$0C,$0C
         !byte $0C,$0C,$0C,$0C,$0C
         !byte $0C,$0C,$0C,$0C,$0C
-        !byte $41,<dlst,>dlst
+        !byte $41,<$0600,>$0600   ; JVB to copied DL at $0600
 ; go starts at the next byte
 go_len = * - dlst
 
@@ -403,7 +403,7 @@ ve
         lda vba
         ldx vbx
         ldy vby
-        jmp $E468
+        rts                     ; RTS zum OS-NMI-Handler zurück
 
 vba !byte 0
 vbx !byte 0
