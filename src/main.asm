@@ -48,12 +48,13 @@ go
         jsr initgam
         jsr initimg
 
+        ; Use DEFERRED VBLANK (safer, uses RTS)
         sei
         lda #<vb
-        sta $0222
+        sta $0224               ; VVBLKD (deferred)
         lda #>vb
-        sta $0223
-        lda #$40                ; VBLANK only (no DLI)
+        sta $0225
+        lda #$40
         sta nmi
         cli
 
@@ -350,6 +351,9 @@ vc2
         sta hic
 
 ve
+; Debug: Frame counter at $061A (after DL copy)
+        inc $061A
+
         lda #1
         sta ff
         lda va
