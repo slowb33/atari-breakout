@@ -6,14 +6,15 @@ act=$D208:poa=$D300:pmb=$D407:smc=$022F:sdl=$0230
 ck0=$02C4:ckb=$02C8:ssc=$4000:sfc=$4100:rtc=$0012
 
 bx=$CB:by=$CC:bd=$CD:bv=$CE:fx=$CF:fy=$D0:sp=$D1:px=$D2
-sl=$D3:sh=$D4:lv=$D5:sx=$D7:tp=$D8:co=$D9:st0=$DA:st1=$DB:lt=$DC
+sl=$D3:sh=$D4:lv=$D5:sx=$D7:tp=$D8:co=$D9:st0=$DA:st1=$DB
+lt=$06FC              ; Last RTCLOK tick (safe on page 6)
 
 *=$0700
 dlst
  !byte $70,$70,$70
  !byte $42,<ssc,>ssc
  !byte $02
- !byte $42,<sfc,>sfc
+ !byte $4C,<sfc,>sfc           ; LMS Mode C (160px, 2 colors)
  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
@@ -55,17 +56,18 @@ i_3 lda#$60:sta pmb:lda#0:ldx#0
 cl0 sta $6000,x:sta $6100,x:sta $6200,x:sta $6300,x
    sta $6400,x:sta $6500,x:sta $6600,x:sta $6700,x
    inx:bne cl0
-   lda#$2E:sta smc:lda#3:sta grc
+   lda#$3E:sta smc             ; $3E = PF+Players+Missiles+SingleLine
+   lda#3:sta grc
    lda#0:sta $D01B:sta $026F
    lda#$0E:sta $D012:sta $02C0
    lda#$0E:sta $D013:sta $02C1:rts
 
 i_4 lda#0:sta act:sta ac0:sta ac1:sta ac2:rts
 
-i_5 lda#100:sta px:lda#2:sta sp
+i_5 lda#100:sta px:lda#1:sta sp    ; Speed = 1 pixel/frame
    lda#80:sta bx:lda#120:sta by
    lda#1:sta bd:lda#$FF:sta bv
-   lda#0:sta fx:sta fy:sta sx:sta st0:sta st1:sta co
+   lda#0:sta fx:sta fy:sta sx:sta st0:sta st1:sta co:sta lt
    lda#3:sta lv:lda#0:sta sl:sta sh
    jsr brk0:jsr scr:rts
 
@@ -93,12 +95,12 @@ j2 lda px:clc:adc#48:sta hp0:rts
 ball; Clear old ball, move, draw new
    lda by:tax:lda#0
    sta $6300,x:sta $6301,x:sta $6302,x:sta $6303,x
-   clc:lda fx:adc sp:sta fx:bcc bx1
-   lda bx:clc:adc bd:sta bx:cmp#152:bmi xl
+   ; Direct pixel movement (no subpixel)
+   lda bx:clc:adc bd:sta bx
+   cmp#152:bmi xl
    lda#$FF:sta bd:lda#150:sta bx
 xl lda bx:bpl xo:lda#1:sta bd:lda#2:sta bx
 xo lda bx:clc:adc#48:sta hp1
-bx1 clc:lda fy:adc sp:sta fy:bcc by1
    lda by:clc:adc bv:sta by
    cmp#40:bcs yb:lda#1:sta bv:lda#42:sta by:jmp yu
 yb lda by:cmp#188:bcc yu:dec lv:lda lv:bpl rb
