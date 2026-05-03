@@ -111,10 +111,13 @@ cl_0    sta $6000,x
         sta grc
         lda #0
         sta $D01B
+        sta $026F               ; GPRIOR shadow
         lda #$0E
         sta $D012
+        sta $02C0               ; PCOLR0 shadow
         lda #$0E
         sta $D013
+        sta $02C1               ; PCOLR1 shadow
         rts
 
 init_4
@@ -167,13 +170,19 @@ bi_0    lda bimg,x
         rts
 
 brk_0
-        ; Clear entire playfield screen (20 bytes × 21 lines = 420 bytes)
+        ; Clear entire playfield screen (420 bytes)
         lda #0
         ldx #0
-br_cl  sta sfc,x
+br_cl   sta sfc,x
+        sta sfc+$100,x
         inx
-        cpx #<420
         bne br_cl
+        ; Clear the remaining bytes (420-256 = 164)
+        ldx #0
+br_cl2  sta sfc+$100+$A4,x
+        inx
+        cpx #<164
+        bne br_cl2
         ; Draw 5 rows of bricks (solid $FF bars)
         ldx #0
         lda #$FF
