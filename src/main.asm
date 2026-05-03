@@ -8,10 +8,11 @@ act = $D208 : poa = $D300 : pmb = $D407 : vc = $D40B
 smc = $022F : sdl = $0230 : ck0 = $02C4 : ckb = $02C8
 ssc = $4000 : sfc = $4100
 
+; Shared ZP vars
 bx = $CB : by = $CC : bd = $CD : bv = $CE
 fx = $CF : fy = $D0 : sp = $D1 : px = $D2
 sl = $D3 : sh = $D4 : lv = $D5 : ff = $D6
-sx = $D7 : tp = $D8
+sx = $D7 : tp = $D8 : co = $D9   ; collision cooldown
 
         * = $0700
 dlst
@@ -332,7 +333,12 @@ ba_4
         rts
 
 col_0
-        lda $D005
+        ; Cooldown check (ignore collisions for 3 frames)
+        lda co
+        beq co_go
+        dec co
+        jmp co_skip
+co_go   lda $D005
         beq co_1
         lda bv
         eor #$FF
@@ -363,6 +369,9 @@ col_0
         lda #0
         sta sfc,y
         sta sfc+1,y
+        ; Set cooldown
+        lda #3
+        sta co
         inc sl
         bne co_1
         inc sh
@@ -377,6 +386,8 @@ co_1    lda $D00D
         lda #2
         sta sx
 co_2    sta hic
+        rts
+co_skip sta hic
         rts
 
 gmo_0
