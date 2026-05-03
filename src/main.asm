@@ -65,6 +65,14 @@ init_1
         rts
 
 init_2
+        ; Clear score screen
+        lda #0
+        ldx #0
+scc_0   sta ssc,x
+        inx
+        cpx #80
+        bne scc_0
+
         ldx #0
 cp_0    lda dlst,x
         sta $0600,x
@@ -96,7 +104,9 @@ cl_0    sta $6000,x
         sta $6700,x
         inx
         bne cl_0
-        lda #$2E
+        ; DMACTL: playfield+players+missiles+single-line
+        ; Bit7=Players Bit4=Single Bit3=Missiles Bit2=Playfield Bit0=StdWidth
+        lda #$9F
         sta smc
         lda #3
         sta grc
@@ -158,6 +168,14 @@ bi_0    lda bimg,x
         rts
 
 brk_0
+        ; Clear entire playfield screen (20 bytes × 21 lines = 420 bytes)
+        lda #0
+        ldx #0
+br_cl  sta sfc,x
+        inx
+        cpx #<420
+        bne br_cl
+        ; Draw 5 rows of bricks (solid $FF bars)
         ldx #0
         lda #$FF
 br_0    sta sfc,x
