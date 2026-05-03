@@ -35,9 +35,10 @@ xex += bytes([code_end & 0xFF, code_end >> 8])
 xex += code
 
 # Segment 2: Run address at $02E0
+run_addr = 0x0700 + 26  # go = dlst + 26 bytes
 xex += b'\xff\xff'
 xex += b'\xe0\x02\xe1\x02'
-xex += bytes([0x00, 0x07])  # Run address = $0700
+xex += bytes([run_addr & 0xFF, run_addr >> 8])
 
 with open('bin/breakout.xex', 'wb') as f:
     f.write(xex)
