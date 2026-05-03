@@ -42,6 +42,8 @@ dlst
         !byte $0C,$0C,$0C,$0C,$0C
         !byte $0C,$0C,$0C,$0C,$0C
         !byte $41,<dlst,>dlst
+; go starts at the next byte
+go_len = * - dlst
 
 go
         ldx #$FF
