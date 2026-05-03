@@ -19,10 +19,23 @@ dlst
         !byte $42,<ssc,>ssc
         !byte $02
         !byte $42,<sfc,>sfc
-        !byte $0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C,$0C
+        ; 152 scanlines of Mode C (1 scanline each) for bricks + play area
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+        !byte $0C,$0C
         !byte $41,<$0600,>$0600
 
 go
@@ -77,7 +90,7 @@ scc_0   sta ssc,x
 cp_0    lda dlst,x
         sta $0600,x
         inx
-        cpx #26
+        cpx #165                ; DL is now 165 bytes
         bne cp_0
         lda #<$0600
         sta sdl
@@ -170,28 +183,42 @@ bi_0    lda bimg,x
         rts
 
 brk_0
-        ; Clear entire playfield screen (420 bytes)
+        ; Clear playfield screen (152 lines × 20 bytes = 3040 bytes)
         lda #0
         ldx #0
-br_cl   sta sfc,x
+br_cl   sta sfc+$000,x
         sta sfc+$100,x
+        sta sfc+$200,x
+        sta sfc+$300,x
+        sta sfc+$400,x
+        sta sfc+$500,x
+        sta sfc+$600,x
+        sta sfc+$700,x
+        sta sfc+$800,x
+        sta sfc+$900,x
+        sta sfc+$A00,x
         inx
         bne br_cl
-        ; Clear the remaining bytes (420-256 = 164)
+        ; Clear last 224 bytes ($B00-$BDF)
         ldx #0
-br_cl2  sta sfc+$100+$A4,x
+br_c4   sta sfc+$B00,x
         inx
-        cpx #<164
-        bne br_cl2
-        ; Draw 5 rows of bricks (solid $FF bars)
+        cpx #<224
+        bne br_c4
+        ; Draw 5 rows of bricks (8×5=40 scanlines × 20 bytes = 800 bytes)
+        ; 800 = 3 full pages + 32 bytes
         ldx #0
         lda #$FF
-br_0    sta sfc,x
+br_0    sta sfc+$000,x
+        sta sfc+$100,x
+        sta sfc+$200,x
         inx
-        sta sfc,x
-        inx
-        cpx #100
         bne br_0
+        ldx #0
+br_0b   sta sfc+$300,x
+        inx
+        cpx #<32
+        bne br_0b
         rts
 
 joy_0
@@ -267,11 +294,11 @@ ba_1
         clc
         adc bv
         sta by
-        cmp #36
+        cmp #40                 ; Top of Mode C area
         bcs ba_5
         lda #1
         sta bv
-        lda #38
+        lda #42                 ; Just below top
         sta by
         jmp ba_4
 ba_5    lda by
@@ -314,10 +341,10 @@ col_0
         sta sx
         lda by
         sec
-        sbc #48
+        sbc #40                 ; Mode C area starts at scanline 40
         lsr
         lsr
-        lsr
+        lsr                     ; /8 = brick row (0-4)
         cmp #5
         bcs co_1
         tay
@@ -371,12 +398,22 @@ gd_2    dex
         rts
 
 lvl_0
+        ; Check if any bricks remain (scan 800 bytes in chunks)
         ldx #0
-lv_1    lda sfc,x
+lv_a    lda sfc,x
         bne lv_2
         inx
-        cpx #100
-        bne lv_1
+        bne lv_a
+lv_b    lda sfc+$100,x
+        bne lv_2
+        inx
+        bne lv_b
+lv_c    lda sfc+$200,x
+        bne lv_2
+        inx
+        cpx #<288            ; 800 - 512 = 288
+        bne lv_c
+        ; All 800 bytes are zero - level clear!
         jsr brk_0
         inc sp
         lda #4
