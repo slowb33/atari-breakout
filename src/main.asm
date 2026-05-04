@@ -63,7 +63,7 @@ cl0 sta $6000,x:sta $6100,x:sta $6200,x:sta $6300,x
    lda#0:sta $D01B:sta $026F
    lda#$0E:sta $D012:sta $02C0
    lda#$0E:sta $D013:sta $02C1
-   lda#$34:sta $D016:sta $02C2   ; COLPF0 = Grün
+   lda#$84:sta $D016:sta $02C2   ; COLPF0 = Dunkelblau (Score-Hintergrund)
    lda#$58:sta $D017:sta $02C3   ; COLPF1 = Gelb-Orange
    lda#$7C:sta $D018:sta $02C4   ; COLPF2 = Hellblau
    lda#$9C:sta $D019:sta $02C5   ; COLPF3 = Blau
