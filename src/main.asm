@@ -36,7 +36,9 @@ dlst
 go ldx#$FF:txs
  jsr i_1:jsr i_2:jsr i_3:jsr i_4:jsr i_5:jsr i_6
 
-ml0 lda rtc:cmp lt:beq ml0:sta lt:inc $061A
+ml0 lda $D40B:cmp #$80:bcc ml0
+wt lda $D40B:cmp #$80:bcs wt
+inc $061A
  ; Sound decay
  ldx st0:beq m1:dex:stx st0:bne m1:lda #$A0:sta ac0
 m1 ldx st1:beq m2:dex:stx st1:bne m2:lda #$C0:sta ac1
@@ -50,7 +52,7 @@ sc0 sta ssc,x:inx:cpx#80:bne sc0
    ldx#0
 cp0 lda dlst,x:sta $0600,x:inx:cpx#165:bne cp0
    lda#<$0600:sta sdl:lda#>$0600:sta sdl+1
-   lda#$22:sta smc:lda#$40:sta $D40D:rts
+   lda#$22:sta smc:lda#$C0:sta $D40D:rts   ; NMIEN = VBI+DLI ($C0, war $40)
 
 i_3 lda#$60:sta pmb:lda#0:ldx#0
 cl0 sta $6000,x:sta $6100,x:sta $6200,x:sta $6300,x
@@ -71,9 +73,9 @@ i_5 lda#100:sta px:lda#1:sta sp    ; Speed = 1 pixel/frame
    lda#3:sta lv:lda#0:sta sl:sta sh
    jsr brk0:jsr scr:rts
 
-i_6 ldx#6:pd0 lda pim,x:sta $62AF,x:dex:bpl pd0
+i_6 ldx#6:pd0 lda pim,x:sta $64AF,x:dex:bpl pd0   ; Paddle → Player 0 ($6400+$AF)
    ldx#3
-bl0 lda bim,x:sta $6378,x:dex:bpl bl0:rts
+bl0 lda bim,x:sta $6578,x:dex:bpl bl0:rts           ; Ball → Player 1 ($6500+$78)
 
 brk0 lda#0:ldx#0
 bc0 sta sfc+$000,x:sta sfc+$100,x:sta sfc+$200,x
@@ -94,7 +96,7 @@ j2 lda px:clc:adc#48:sta hp0:rts
 
 ball; Clear old ball, move, draw new
    lda by:tax:lda#0
-   sta $6300,x:sta $6301,x:sta $6302,x:sta $6303,x
+   sta $6500,x:sta $6501,x:sta $6502,x:sta $6503,x
    ; Direct pixel movement (no subpixel)
    lda bx:clc:adc bd:sta bx
    cmp#152:bmi xl
@@ -108,10 +110,10 @@ yb lda by:cmp#188:bcc yu:dec lv:lda lv:bpl rb
 rb lda#80:sta bx:lda#120:sta by
    lda#1:sta bd:lda#$FF:sta bv
 yu lda by:tax
-   lda bim+0:sta $6300,x
-   lda bim+1:sta $6301,x
-   lda bim+2:sta $6302,x
-   lda bim+3:sta $6303,x
+   lda bim+0:sta $6500,x
+   lda bim+1:sta $6501,x
+   lda bim+2:sta $6502,x
+   lda bim+3:sta $6503,x
 by1 rts
 
 coll lda co:beq cg:dec co:jmp ck
