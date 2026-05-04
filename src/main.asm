@@ -12,9 +12,9 @@ lt=$06FC              ; Last RTCLOK tick (safe on page 6)
 *=$0700
 dlst
  !byte $70,$70,$70
- !byte $22,<ssc,>ssc              ; LMS + Mode 2 (Score)
+ !byte $42,<ssc,>ssc              ; LMS+Mode 2 (Score, ChibiAkumas: $40=LMS)
  !byte $02
- !byte $2C,<sfc,>sfc              ; LMS + Mode C (160px, 2 colors)
+ !byte $4C,<sfc,>sfc              ; LMS+Mode C (160px, ChibiAkumas: $40=LMS)
  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
