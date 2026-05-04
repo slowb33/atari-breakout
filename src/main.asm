@@ -36,13 +36,13 @@ dlst
 go ldx#$FF:txs
  jsr i_1:jsr i_2:jsr i_3:jsr i_4:jsr i_5:jsr i_6
 
-ml0 lda $D40B:cmp #$80:bcc ml0
-wt lda $D40B:cmp #$80:bcs wt
+ml0 lda $D40B:cmp #$80:bcc ml0     ; Warte auf VBLANK
+wt lda $D40B:cmp #$80:bcs wt       ; Warte auf Frame-Start
 inc $061A
  ; Sound decay
  ldx st0:beq m1:dex:stx st0:bne m1:lda #$A0:sta ac0
 m1 ldx st1:beq m2:dex:stx st1:bne m2:lda #$C0:sta ac1
-m2 jsr joy:jsr ball:jsr coll:jsr lvl:jsr scr:jsr snd:jmp ml0
+m2 jsr ball:jsr coll:jsr joy:jsr scr:jsr snd:jsr lvl:jmp ml0
 
 i_1 lda#0:sta ckb:sta ck0+1:sta ck0+2:sta ck0+3
    lda#$C4:sta ck0:rts
@@ -62,7 +62,12 @@ cl0 sta $6000,x:sta $6100,x:sta $6200,x:sta $6300,x
    lda#3:sta grc
    lda#0:sta $D01B:sta $026F
    lda#$0E:sta $D012:sta $02C0
-   lda#$0E:sta $D013:sta $02C1:rts
+   lda#$0E:sta $D013:sta $02C1
+   lda#$34:sta $D016:sta $02C2   ; COLPF0 = Grün
+   lda#$58:sta $D017:sta $02C3   ; COLPF1 = Gelb-Orange
+   lda#$7C:sta $D018:sta $02C4   ; COLPF2 = Hellblau
+   lda#$9C:sta $D019:sta $02C5   ; COLPF3 = Blau
+   lda#$00:sta $D01A:sta $02C6:rts  ; COLBK = Schwarz
 
 i_4 lda#0:sta act:sta ac0:sta ac1:sta ac2:rts
 
@@ -71,11 +76,25 @@ i_5 lda#100:sta px:lda#1:sta sp    ; Speed = 1 pixel/frame
    lda#1:sta bd:lda#$FF:sta bv
    lda#0:sta fx:sta fy:sta sx:sta st0:sta st1:sta co:sta lt
    lda#3:sta lv:lda#0:sta sl:sta sh
-   jsr brk0:jsr scr:rts
+   jsr brk0:jsr i_7:jsr scr:rts
 
-i_6 ldx#6:pd0 lda pim,x:sta $64AF,x:dex:bpl pd0   ; Paddle → Player 0 ($6400+$AF)
+i_6 ldx#6:pd0 lda pim,x:sta $64AF,x:dex:bpl pd0   ; Paddle → Player 0
    ldx#3
-bl0 lda bim,x:sta $6578,x:dex:bpl bl0:rts           ; Ball → Player 1 ($6500+$78)
+bl0 lda bim,x:sta $6578,x:dex:bpl bl0:rts           ; Ball → Player 1
+
+; Bricks initialisieren (5 Reihen × 20 Bytes = 100 Bytes Playfield)
+i_7 ldx #0
+   lda #$55
+bw0 sta sfc,x:inx:cpx#20:bne bw0       ; Reihe 0: grün
+   lda #$AA
+bw1 sta sfc,x:inx:cpx#40:bne bw1       ; Reihe 1: gelb
+   lda #$FF
+bw2 sta sfc,x:inx:cpx#60:bne bw2       ; Reihe 2: hellblau
+   lda #$33
+bw3 sta sfc,x:inx:cpx#80:bne bw3       ; Reihe 3: gemischt
+   lda #$CC
+bw4 sta sfc,x:inx:cpx#100:bne bw4      ; Reihe 4: gemischt
+   rts
 
 brk0 lda#0:ldx#0
 bc0 sta sfc+$000,x:sta sfc+$100,x:sta sfc+$200,x
