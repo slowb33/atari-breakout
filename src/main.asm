@@ -61,13 +61,13 @@ cl0 sta $6000,x:sta $6100,x:sta $6200,x:sta $6300,x
    lda#$3E:sta smc             ; $3E = PF+Players+Missiles+SingleLine
    lda#3:sta grc
    lda#0:sta $D01B:sta $026F
-   lda#$0E:sta $D012:sta $02C0
-   lda#$0E:sta $D013:sta $02C1
-   lda#$84:sta $D016:sta $02C2   ; COLPF0 = Dunkelblau (Score-Hintergrund)
-   lda#$58:sta $D017:sta $02C3   ; COLPF1 = Gelb-Orange
-   lda#$7C:sta $D018:sta $02C4   ; COLPF2 = Hellblau
-   lda#$9C:sta $D019:sta $02C5   ; COLPF3 = Blau
-   lda#$00:sta $D01A:sta $02C6:rts  ; COLBK = Schwarz
+   lda#$0F:sta $D012:sta $02C0       ; COLPM0 = Weiß (Paddle)
+   lda#$0F:sta $D013:sta $02C1       ; COLPM1 = Weiß (Ball)
+   lda#$96:sta $D016:sta $02C2       ; COLPF0 = Helles Blau (Reihe 1 + Score)
+   lda#$7A:sta $D017:sta $02C3       ; COLPF1 = Gelb (Reihe 2)
+   lda#$7C:sta $D018:sta $02C4       ; COLPF2 = Hellblau (Reihe 3)
+   lda#$9C:sta $D019:sta $02C5       ; COLPF3 = Blau (Paddle-Kollision?)
+   lda#$00:sta $D01A:sta $02C6:rts   ; COLBK = Schwarz
 
 i_4 lda#0:sta act:sta ac0:sta ac1:sta ac2:rts
 
@@ -108,9 +108,9 @@ br0 sta sfc+$000,x:sta sfc+$100,x:sta sfc+$200,x:inx:bne br0
    ldx#0
 br1 sta sfc+$300,x:inx:cpx#<32:bne br1:rts
 
-joy lda poa:and#$0F:eor#$0F:tax:txa:and#1:beq j1
-   inc px:lda px:cmp#148:bmi j1:lda#148:sta px
-j1 txa:and#2:beq j2:dec px:lda px:bpl j2:lda#0:sta px
+joy lda poa:and#$0F:eor#$0F:tax
+   txa:and#5:beq j1:inc px:lda px:cmp#148:bmi j1:lda#148:sta px
+j1 txa:and#10:beq j2:dec px:lda px:bpl j2:lda#0:sta px
 j2 lda px:clc:adc#48:sta hp0:rts
 
 ball; Clear old ball, move, draw new
