@@ -109,8 +109,8 @@ br0 sta sfc+$000,x:sta sfc+$100,x:sta sfc+$200,x:inx:bne br0
 br1 sta sfc+$300,x:inx:cpx#<32:bne br1:rts
 
 joy lda poa:and#$0F:eor#$0F:tax
-   txa:and#5:beq j1:inc px:lda px:cmp#148:bmi j1:lda#148:sta px
-j1 txa:and#10:beq j2:dec px:lda px:bpl j2:lda#0:sta px
+   txa:and#10:beq j1:inc px:lda px:cmp#148:bmi j1:lda#148:sta px  ; Links/Hoch
+j1 txa:and#5:beq j2:dec px:lda px:bpl j2:lda#0:sta px             ; Rechts/Runter
 j2 lda px:clc:adc#48:sta hp0:rts
 
 ball; Clear old ball, move, draw new
