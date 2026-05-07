@@ -1,6 +1,7 @@
 ; ═══════════════════════════════════════════════════════════════════
-;  ATARI BREAKOUT v2.0 — 6502 Assembly (ACME Cross-Assembler)
-;  Atari 800XL, NTSC, 64K
+;  ATARI BREAKOUT v2.1 — 6502 Assembly (ACME Cross-Assembler)
+;  Atari 800XL, PAL, 64K
+;  Fix: DL auf 192 Mode-C-Lines, init_bricks 8×40 pro Reihe, DLI
 ; ═══════════════════════════════════════════════════════════════════
 
 ; ─── Hardware Equates ─────────────────────────────────────────
@@ -8,17 +9,16 @@ HPOSP0  = $D000
 HPOSP1  = $D001
 SIZEP0  = $D008
 SIZEP1  = $D009
+P1PF    = $D005
+P0PL    = $D00D
 COLPF0  = $D016
 COLPF1  = $D017
 COLPF2  = $D018
-COLPF3  = $D019
 COLBK   = $D01A
 PRIOR   = $D01B
 GRACTL  = $D01D
 HITCLR  = $D01E
 CONSOL  = $D01F
-P1PF    = $D005
-P0PL    = $D00D
 DMACTL  = $D400
 DLISTL  = $D402
 DLISTH  = $D403
@@ -32,8 +32,8 @@ TRIG0   = $D011
 AUDF0   = $D200
 AUDC0   = $D204
 AUDF1   = $D201
-AUDF2   = $D202
 AUDC1   = $D205
+AUDF2   = $D202
 AUDC2   = $D206
 AUDC3   = $D207
 AUDCTL  = $D208
@@ -50,10 +50,10 @@ COLBKS  = $02C8
 GPRIOR  = $026F
 
 ; ─── Memory Layout ───────────────────────────────────────────
-SSC     = $4000
-SFC     = $4100
-DL_ADDR = $0600
-P0_BASE = $6200       ; PMBASE=$60 → base=$60*256=$6000 → +$200 = Player 0
+DL_ADDR = $0600       ; Display List (~200 Bytes)
+SSC     = $4000       ; Score/Status Text (Mode 2)
+SFC     = $4100       ; Playfield (Mode C, 192×40=7680 Bytes)
+P0_BASE = $6200       ; PMBASE=$60 → base $6000 → +$200 = Player 0
 P1_BASE = $6300       ; +$300 = Player 1
 
 ; ─── Constants ───────────────────────────────────────────────
@@ -64,6 +64,23 @@ PAD_SX     = 64
 MAX_LIVES  = 3
 GAME_SPEED = 4
 COOLDOWN   = 4
+
+; ─── Brick Layout ────────────────────────────────────────────
+; 5 Rows × 8 Scanlines = 40 Scanlines Bricks
+; 1 Scanline = 40 Bytes (160 Pixel, 2 Bit/Pixel)
+; 1 Brick Row = 320 Bytes
+; 10 Bricks × 16 Pixel = 160 Pixel → 4 Bytes pro Brick
+BRICK_ROWS  = 5
+BRICK_SL    = 8             ; Scanlines pro Brick-Reihe
+BRICK_BPR   = 40            ; Bytes pro Scanline
+BRICK_BPRW  = 320           ; Bytes pro Reihe (8×40)
+BRICK_BB    = 4             ; Bytes pro Brick (16 Pixel)
+
+; Text offset in Display List
+TEXT_LINES = 2              ; 2 Mode-2 Zeilen = 16 Scanlines
+BLANK_LINES = 3             ; 3 Blank = 24 Scanlines
+TEXT_START_V = BLANK_LINES*8  ; VCOUNT = 24 (Text beginnt)
+BRICK_START_V = TEXT_START_V + TEXT_LINES*8  ; VCOUNT = 40 (Bricks)
 
 ; ═══════════════════════════════════════════════════════════════
 ;  Zero-Page Symbols (nur Labels, keine !byte Daten!)
@@ -84,6 +101,9 @@ zp_sfx      = $D7
 zp_cooldown = $D8
 zp_st0_t    = $D9
 zp_st1_t    = $DA
+zp_ptr      = $E0    ; 2 Bytes: Zeiger
+zp_cnt      = $E2    ; 2 Bytes: 16-Bit-Zähler
+zp_tmp_b    = $E4    ; 1 Byte: temporär
 
 ; ═══════════════════════════════════════════════════════════════
 ;  Code start at $0700
@@ -91,16 +111,62 @@ zp_st1_t    = $DA
 * = $0700
 
 ; ─── Display List ────────────────────────────────────────────
+; Bauplan:
+;   3× $70   = 24 Blank-Scanlines
+;   $42+Addr = LMS Mode 2 (Score-Zeile, 8 SL)
+;   $02      = Mode 2 (Lives-Zeile, 8 SL)
+;   5× ($8C + 7×$0C) = 5 Brick-Reihen mit DLI (40 SL)
+;   152× $0C = Freier Playfield-Bereich (152 SL)
+;   $41+Addr = JVB
+;
 dl_data
-        !byte $70,$70,$70
-        !byte $42,<SSC,>SSC
-        !byte $02
-        !byte $CC,<SFC,>SFC
-        ; 24 Mode C lines = 192 scanlines (5 brick + 19 playfield)
-        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
-        !byte $0C,$0C,$0C,$0C
-        !byte $41,<dl_data,>dl_data
+  ; 3 Blank = 24 Scanlines
+  !byte $70,$70,$70
+
+  ; LMS Mode 2 ($42) → Score-Zeile bei SSC ($4000)
+  !byte $42,<SSC,>SSC
+  ; Mode 2 → Lives-Zeile (liest ab $4028 weiter)
+  !byte $02
+
+  ; 5 Brick-Reihen mit DLI-Farbwechsel
+  !byte $8C,<SFC,>SFC       ; DLI + LMS + Mode C → Row 0 Start
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C   ; +7 = 8 SL
+
+  !byte $8C                  ; DLI → Row 1 (liest ab SFC+320 weiter)
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C
+
+  !byte $8C                  ; DLI → Row 2
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C
+
+  !byte $8C                  ; DLI → Row 3
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C
+
+  !byte $8C                  ; DLI → Row 4
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C
+
+  ; Freier Playfield-Bereich (ohne DLI)
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+  !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
+
+  ; JVB → zurück zum DL-Anfang
+  !byte $41,<dl_data,>dl_data
 dl_len = * - dl_data
 
 ; ─── Player Images ───────────────────────────────────────────
@@ -127,7 +193,7 @@ go
         sta AUDCTL
         sta STIMER
 
-        ; Copy display list
+        ; Copy display list to $0600
         ldx #dl_len-1
 cpdl    lda dl_data,x
         sta DL_ADDR,x
@@ -142,7 +208,7 @@ cpdl    lda dl_data,x
         sta SDLSTL+1
         sta DLISTH
 
-        ; DMACTL: $3E
+        ; DMACTL: $3E → Playfield + 2 Players + 2 Missiles + 1-Line Res
         lda #$3E
         sta SDMCTL
         sta DMACTL
@@ -151,30 +217,41 @@ cpdl    lda dl_data,x
         lda #$60
         sta PMBASE
 
-        ; GRACTL: Players on
+        ; GRACTL: Players on (1 = Enable, kein 2-Line Res)
         lda #1
         sta GRACTL
 
-        ; PRIOR
+        ; PRIOR: Standard (0)
         lda #0
         sta PRIOR
         sta GPRIOR
 
-        ; Colors
-        lda #$94
+        ; ─── Colors ───────────────────────────────────────────
+        ; COLBK = $84 → dark blue background
+        lda #$84
         sta COLBK
         sta COLBKS
-        lda #$B4
+
+        ; COLPF0 = $C4 → grün (wird von DLI pro Reihe geändert)
+        lda #$C4
         sta COLPF0
         sta COLPF0S
-        lda #$C4
+
+        ; COLPF1 = $0E → hell/weiss fuer Score-Text (Mode 2)
+        lda #$0E
         sta COLPF1
         sta COLPF1S
-        lda #$44
+
+        ; COLPF2 = $00 → schwarz fuer Text-Hintergrund
+        lda #$00
         sta COLPF2
         sta COLPF2S
-        lda #$8E
+
+        ; Player 0 (Paddle) = helloranger/weiss
+        lda #$0A
         sta PCOLR0
+
+        ; Player 1 (Ball) = weiss
         lda #$0E
         sta PCOLR1
 
@@ -202,10 +279,13 @@ title
         jsr init_bricks
 
 tit_wait
+        ; Warte auf START-Taste (CONSOL Bit 0 = 0 → gedrückt)
         lda CONSOL
         and #1
         bne tit_wait
 
+        ; Entprellen
+        jsr wait_one_frame
 tit_deb
         lda CONSOL
         and #1
@@ -240,9 +320,9 @@ game_init
         sta zp_st0_t
         sta zp_st1_t
 
-        ; Draw paddle image
+        ; Draw paddle image (1 Byte in Player 0 bei Row 175)
         ldx #pad_len-1
-gi_pad lda pad_img,x
+gi_pad  lda pad_img,x
         sta P0_BASE+PADDLE_ROW,x
         dex
         bpl gi_pad
@@ -258,14 +338,14 @@ gi_pad lda pad_img,x
 ; ═══════════════════════════════════════════════════════════════
 main_loop
         ; Frame sync via VCOUNT
-ml_vbl lda VCOUNT
+        ; Warte bis VCOUNT ≥ $80, dann bis < $80
+ml_vbl  lda VCOUNT
         cmp #$80
         bcc ml_vbl
-ml_frm lda VCOUNT
+ml_frm  lda VCOUNT
         cmp #$80
         bcs ml_frm
 
-        ; Now in VBLANK
         inc zp_fr_flag
 
         lda zp_lives
@@ -296,9 +376,9 @@ ml_gover
 read_joy
         lda PORTA
         and #$0F
-        eor #$0F
+        eor #$0F         ; Invert: 1 = pressed
         tax
-        and #1
+        and #1           ; Bit 0 = right
         beq joy_nr
         inc zp_pad_x
         lda zp_pad_x
@@ -308,7 +388,7 @@ read_joy
         sta zp_pad_x
 joy_nr
         txa
-        and #2
+        and #2           ; Bit 1 = left
         beq joy_nl
         dec zp_pad_x
         lda zp_pad_x
@@ -322,7 +402,7 @@ joy_nl
 ;  BALL PHYSICS (Subpixel)
 ; ═══════════════════════════════════════════════════════════════
 ball_physics
-        ; X movement
+        ; X movement (Subpixel)
         clc
         lda zp_ball_fx
         adc zp_speed
@@ -349,7 +429,7 @@ ball_xr
         lda #149
         sta zp_ball_x
 ball_nx
-        ; Y movement
+        ; Y movement (Subpixel)
         clc
         lda zp_ball_fy
         adc zp_speed
@@ -359,17 +439,17 @@ ball_nx
         clc
         adc zp_ball_dy
         sta zp_ball_y
-        ; Top wall
-        cmp #34
+        ; Top wall (oberhalb der Bricks = VCOUNT 24-39, also ball_y < 40)
+        cmp #40
         bcs ball_yb
         lda #1
         sta zp_ball_dy
-        lda #35
+        lda #41
         sta zp_ball_y
 ball_yb
-        ; Bottom → lose life
+        ; Bottom → lose life (ball_y > PADDLE_ROW+8)
         lda zp_ball_y
-        cmp #190
+        cmp #185
         bcc ball_ny
         jsr lose_life
 ball_ny
@@ -385,13 +465,13 @@ do_collisions
         jmp coll_clr
 
 coll_go
-        ; Ball (P1) → Playfield (bricks)
+        ; Ball (P1) → Playfield (Bricks)
+        ; P1PF Bit 0 = Ball berührt COLPF0 (=unsere Bricks mit $55)
         lda P1PF
         and #1
         beq coll_pd
-        ; Reverse Y
-        lda zp_ball_dy
-        eor #$FF
+        ; Reverse Y → Ball prallt ab
+        lda #$FF
         sta zp_ball_dy
         lda #1
         sta zp_ball_dy
@@ -407,6 +487,7 @@ coll_s1
 
 coll_pd
         ; Paddle (P0) → Ball (P1)
+        ; P0PL Bit 1 = Player 0 berührt Player 1
         lda P0PL
         and #2
         beq coll_clr
@@ -424,7 +505,21 @@ coll_clr
         rts
 
 ; ═══════════════════════════════════════════════════════════════
-;  BRICK REMOVAL
+;  BRICK REMOVAL — löscht 4 Bytes (1 Brick) aus SFC
+; ═══════════════════════════════════════════════════════════════
+; Brick-Layout:
+;   Row 0: SFC[0..319]     = 8 SL × 40 B = 320 B
+;   Row 1: SFC[320..639]   = 8 SL × 40 B = 320 B
+;   Row 2: SFC[640..959]
+;   Row 3: SFC[960..1279]
+;   Row 4: SFC[1280..1599]
+;
+;   Col 0: Bytes 0..3  (Pixel 0-15)
+;   Col 1: Bytes 4..7  (Pixel 16-31)
+;   ...
+;   Col 9: Bytes 36..39 (Pixel 144-159)
+;
+;   Offset = row * 320 + col * 4
 ; ═══════════════════════════════════════════════════════════════
 remove_brick
         ; row = (ball_y - 40) / 8
@@ -434,7 +529,7 @@ remove_brick
         lsr
         lsr
         lsr
-        cmp #5
+        cmp #BRICK_ROWS
         bcs rb_exit
         sta rb_row
 
@@ -446,32 +541,80 @@ remove_brick
         lsr
         cmp #10
         bcs rb_exit
-        asl               ; col * 2
         sta rb_col
 
-        ; Y = row * 20 + col * 2
+        ; Offset = row * 320 + col * 4
+        ; row * 320 = row * 256 + row * 64
+        ; High-Teil: row (von row*256)
         lda rb_row
-        asl
-        asl               ; *4
-        clc
-        adc rb_row        ; *5
-        asl               ; *10
-        asl               ; *20
-        clc
-        adc rb_col        ; + col*2
-        tay
+        sta zp_tmp_b          ; High-Byte = row
 
-        ; Clear 2 bytes
+        ; Low-Teil: row * 64
+        lda rb_row
+        ldx #6
+rb_mul  asl
+        dex
+        bne rb_mul
+        ; A = (row*64) & $FF, C = carry
+        pha                   ; Low-Byte sichern
         lda #0
-        sta SFC,y
+        adc #0                ; High-Byte von row*64 (0 oder 1)
+        tay
+        pla                   ; Low-Byte zurück
+
+        ; + col * 4
+        pha
+        lda rb_col
+        asl                   ; *2
+        asl                   ; *4
+        sta zp_cnt            ; col*4 (0-36)
+        pla
+        clc
+        adc zp_cnt
+        sta zp_cnt            ; Low-Byte Resultat
+
+        ; High-Byte: row*256 + row*64 + carry from addition
+        tya
+        adc zp_tmp_b
+        tay                   ; Y = High-Byte des Offsets
+
+        ; Sta SFC,Y (direct page) — nutze X als Zählregister
+        ; Da Y = High-Teil, müssen wir anders indizieren
+        ; SFC + offset = $4100 + (Y*256 + ZP_CNT)
+        ; = $4100 + Y*256 + ZP_CNT
+        ; Store via: sta $4100 + Y*256 + ZP_CNT
+        ; → Nutze SFC,y mit Offset in der Adresse
+        
+        ; Einfacher: lösche über 16-Bit-Pointer
+        lda #<SFC
+        sta zp_ptr
+        lda #>SFC
+        sta zp_ptr+1
+        
+        ; Offset addieren
+        tya
+        clc
+        adc zp_ptr+1
+        sta zp_ptr+1
+        
+        ; ZP_CNT enthält Low-Byte des Offsets
+        ldy zp_cnt
+
+        ; Clear 4 Bytes (Brick = 16 Pixel = 4 Mode-C-Bytes)
+        lda #0
+        sta (zp_ptr),y
         iny
-        sta SFC,y
+        sta (zp_ptr),y
+        iny
+        sta (zp_ptr),y
+        iny
+        sta (zp_ptr),y
 
 rb_exit
         rts
 
-rb_row !byte 0
-rb_col !byte 0
+rb_row    !byte 0
+rb_col    !byte 0
 
 ; ═══════════════════════════════════════════════════════════════
 ;  SOUND SYSTEM
@@ -538,6 +681,7 @@ gos_dwn
 ;  RENDERING
 ; ═══════════════════════════════════════════════════════════════
 draw_paddle
+        ; Paddle X = zp_pad_x + Offset für sichtbaren Bereich
         lda zp_pad_x
         clc
         adc #48
@@ -545,6 +689,7 @@ draw_paddle
         rts
 
 draw_ball
+        ; Ball X positionieren
         lda zp_ball_x
         clc
         adc #48
@@ -552,6 +697,7 @@ draw_ball
         rts
 
 erase_ball
+        ; Ball Bitmap löschen (4 Bytes bei Y-Position)
         ldx zp_ball_y
         lda #0
         sta P1_BASE,x
@@ -591,6 +737,7 @@ hex_to_ascii
 hta_ok  rts
 
 clear_score
+        ; SSC ($4000) = 80 Bytes löschen (2 Zeilen Mode 2)
         ldx #0
 cs_lp   lda #0
         sta SSC,x
@@ -626,83 +773,120 @@ dl_go
 ;  PLAYFIELD
 ; ═══════════════════════════════════════════════════════════════
 clear_pf
-        ldx #0
-        txa
-cpf_lp  sta SFC,x
-        inx
-        bne cpf_lp
-cpf_l2  sta SFC+$100,x
-        inx
-        cpx #164
-        bne cpf_l2
+        ; Lösche Playfield: SFC ($4100) = 7680 Bytes (192×40)
+        lda #<SFC
+        sta zp_ptr
+        lda #>SFC
+        sta zp_ptr+1
+
+        lda #<7680
+        sta zp_cnt
+        lda #>7680
+        sta zp_cnt+1
+
+        ldy #0
+        lda #0
+cpf_loop
+        sta (zp_ptr),y
+
+        lda zp_cnt
+        bne cpf_dec
+        lda zp_cnt+1
+        beq cpf_done
+        dec zp_cnt+1
+cpf_dec dec zp_cnt
+
+        inc zp_ptr
+        bne cpf_loop
+        inc zp_ptr+1
+        jmp cpf_loop
+cpf_done
         rts
 
 init_bricks
-        ; 5 rows × 10 bricks = 100 bytes
-        ; Row 0: $FF
-        ldx #0
-ibr0    lda #$FF
-        sta SFC,x
-        inx
-        cpx #20
-        bne ibr0
-        ; Row 1: $FF
-ibr1    lda #$FF
-        sta SFC+20,x
-        inx
-        cpx #40
-        bne ibr1
-        ; Row 2: $FF
-ibr2    lda #$FF
-        sta SFC+40,x
-        inx
-        cpx #60
-        bne ibr2
-        ; Row 3: $FF
-ibr3    lda #$FF
-        sta SFC+60,x
-        inx
-        cpx #80
-        bne ibr3
-        ; Row 4: $FF
-ibr4    lda #$FF
-        sta SFC+80,x
-        inx
-        cpx #100
-        bne ibr4
+        ; 5 Brick-Reihen, jede = 8 SL × 40 B = 320 Bytes
+        ; Fülle mit $55 → alle 4 Pixel = COLPF0 (01 binär)
+        ; 5 × 320 = 1600 Bytes
+        ;
+        ; Nutze 16-Bit-Pointer für >255 Bytes
+
+        ; Pointer = SFC
+        lda #<SFC
+        sta zp_ptr
+        lda #>SFC
+        sta zp_ptr+1
+
+        ; Counter = 1600
+        lda #<(5*320)
+        sta zp_cnt
+        lda #>(5*320)
+        sta zp_cnt+1
+
+        ldy #0
+        lda #$55
+
+ib_loop
+        sta (zp_ptr),y
+
+        ; 16-Bit-Counter dekrementieren
+        lda zp_cnt
+        bne ib_dec
+        lda zp_cnt+1
+        beq ib_done       ; High+Low beide 0 → fertig
+        dec zp_cnt+1
+ib_dec  dec zp_cnt
+
+        ; Pointer erhöhen
+        inc zp_ptr
+        bne ib_loop
+        inc zp_ptr+1
+        jmp ib_loop
+
+ib_done
         rts
 
 ; ═══════════════════════════════════════════════════════════════
-;  DLI HANDLER
+;  DLI HANDLER — 5 Brick-Farben via VCOUNT
+; ═══════════════════════════════════════════════════════════════
+; DLI feuert während der letzten Scanline jedes Brick-Blocks:
+;   VCOUNT 39 → Row 0 DLI (letzte Text-SL) → setze grün
+;   VCOUNT 47 → Row 1 DLI (letzte SL Row 0) → setze gelb
+;   VCOUNT 55 → Row 2 DLI → orange
+;   VCOUNT 63 → Row 3 DLI → rot
+;   VCOUNT 71 → Row 4 DLI → cyan
+;
+; Erste $8C feuert bei VCOUNT 39 → Farbe für Row 0 (VCOUNT 40-47)
+; Zweite $8C feuert bei VCOUNT 47 → Farbe für Row 1 (VCOUNT 48-55)
+; usw.
 ; ═══════════════════════════════════════════════════════════════
 dl_handler
         pha
         lda VCOUNT
-        cmp #48
-        bne dlh2
-        lda #$C4              ; Green
+        cmp #39           ; Row 0 DLI
+        bne dh2
+        lda #$C4          ; Grün
         sta COLPF0
-        jmp dlh_ex
-dlh2    cmp #56
-        bne dlh3
-        lda #$D8              ; Yellow
+        jmp dh_ex
+dh2     cmp #47           ; Row 1 DLI
+        bne dh3
+        lda #$D8          ; Gelb
         sta COLPF0
-        jmp dlh_ex
-dlh3    cmp #64
-        bne dlh4
-        lda #$2C              ; Orange
+        jmp dh_ex
+dh3     cmp #55           ; Row 2 DLI
+        bne dh4
+        lda #$2C          ; Orange
         sta COLPF0
-        jmp dlh_ex
-dlh4    cmp #72
-        bne dlh5
-        lda #$44              ; Red
+        jmp dh_ex
+dh4     cmp #63           ; Row 3 DLI
+        bne dh5
+        lda #$44          ; Rot
         sta COLPF0
-        jmp dlh_ex
-dlh5    cmp #80
-        bne dlh_ex
-        lda #$B4              ; Cyan
+        jmp dh_ex
+dh5     cmp #71           ; Row 4 DLI
+        bne dh_ex
+        lda #$8A          ; Cyan
         sta COLPF0
-dlh_ex  pla
+dh_ex   pla
         rti
 
 ; ═══════════════════════════════════════════════════════════════
@@ -750,5 +934,5 @@ wof_frm lda VCOUNT
 ;  TEXT DATA
 ; ═══════════════════════════════════════════════════════════════
 score_text !text "SCORE:",0
-title_text !text "*** BREAKOUT v2.0 ***",0
+title_text !text "*** BREAKOUT v2.1 ***",0
 lives_text !text "LIVES:",0
