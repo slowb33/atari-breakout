@@ -135,6 +135,7 @@ Das Spiel basiert auf Wissen aus **118 verarbeiteten Atari-Fachbüchern**:
 
 | Version | Datum | Änderungen |
 |---------|-------|------------|
+| **v2.1** | 07.05.2026 | Bugfix: Display-List, Brick-Layout, DLI-Farben, 16-Bit |
 | **v2.0** | 07.05.2026 | Komplette Neuschreibung: DLI, Subpixel, POKEY-Sound |
 | v0.4.3 | 04.05.2026 | LMS $42/$4C Fix |
 | v0.4.2 | 04.05.2026 | Joystick-getauscht |
