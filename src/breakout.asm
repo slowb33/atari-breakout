@@ -166,7 +166,7 @@ dl_data
   !byte $0C,$0C,$0C,$0C,$0C,$0C,$0C,$0C
 
   ; JVB → zurück zum DL-Anfang
-  !byte $41,<dl_data,>dl_data
+  !byte $41,<DL_ADDR,>DL_ADDR
 dl_len = * - dl_data
 
 ; ─── Player Images ───────────────────────────────────────────
