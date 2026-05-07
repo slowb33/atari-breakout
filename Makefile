@@ -1,12 +1,12 @@
-# Atari 800XL Breakout - Build System
+# Atari 800XL Breakout v2.0 - Build System
 ASM       = acme
 ASMFLAGS  = --cpu 6502
-SRC       = src/main.asm
+SRC       = src/breakout.asm
 BLD       = bin
 RAW       = $(BLD)/breakout.bin
 TARGET    = $(BLD)/breakout.xex
 
-.PHONY: all clean
+.PHONY: all clean run
 
 all: $(TARGET)
 
@@ -17,7 +17,7 @@ $(RAW): $(SRC) | $(BLD)
 
 # Step 2: Wrap in XEX format
 $(TARGET): $(RAW) tools/build_xex.py
-	python3 tools/build_xex.py
+	python3 tools/build_xex.py $(RAW) $(TARGET)
 	@echo "=== XEX: $$(wc -c < $(TARGET)) bytes ==="
 	@ls -la $(TARGET)
 
